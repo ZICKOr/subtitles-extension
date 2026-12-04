@@ -1,5 +1,6 @@
 import { MSG } from './shared/constants.js';
 import { loadSettings, saveSettings } from './shared/storage.js';
+import { deleteSavedModel, getStorageUsage, listSavedModels } from './shared/model-store.js';
 import {
   downloadAndParseSubtitle,
   fetchWebSubtitles,
@@ -639,11 +640,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     case MSG.GET_SAVED_MODELS: {
       (async () => {
         try {
-          const { listSavedModels, getStorageUsage } = await import('../shared/model-store.js');
-          const [models, usage] = await Promise.all([
-            listSavedModels(),
-            getStorageUsage(),
-          ]);
+          const [models, usage] = await Promise.all([listSavedModels(), getStorageUsage()]);
           return { ok: true, models, usage };
         } catch (err) {
           return { ok: false, error: err?.message || String(err) };
@@ -653,18 +650,31 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     case MSG.PRELOAD_MODEL: {
-      chrome.runtime
-        .sendMessage({ type: MSG.PRELOAD_MODEL, modelId: message.modelId })
-        .then(sendResponse)
-        .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
+      (async () => {
+        try {
+          // The model host lives in the offscreen document; create it if needed.
+          await ensureOffscreenDocument();
+          const res = await chrome.runtime.sendMessage({
+            type: MSG.OFFSCREEN_PRELOAD,
+            modelId: message.modelId,
+          });
+          // Free the model from RAM; the files stay saved on disk.
+          if (!state.active) await closeOffscreenDocument();
+          return res || { ok: false, error: 'Model host did not respond.' };
+        } catch (err) {
+          return { ok: false, error: err?.message || String(err) };
+        }
+      })().then(sendResponse);
       return true;
     }
 
     case MSG.DELETE_MODEL: {
       (async () => {
         try {
-          const { deleteSavedModel } = await import('../shared/model-store.js');
-          const ok = await deleteSavedModel({ repoId: message.repoId, revision: message.revision || 'main' });
+          const ok = await deleteSavedModel({
+            repoId: message.repoId,
+            revision: message.revision || 'main',
+          });
           return { ok: true, deleted: ok };
         } catch (err) {
           return { ok: false, error: err?.message || String(err) };

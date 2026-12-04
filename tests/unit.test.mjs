@@ -31,6 +31,10 @@ import {
   fileSegments,
   formatBytes,
   summarizeSavedFiles,
+  beginModelLoad,
+  endModelLoad,
+  getLoadStats,
+  getLoadSource,
 } from '../src/shared/model-store.js';
 
 test('encodeWav produces valid 16-bit mono 16kHz RIFF/WAVE header and payload', () => {
@@ -359,4 +363,38 @@ test('model-store: summarizeSavedFiles groups by model and computes totals', () 
   const base = summary.find((m) => m.repoId === 'Xenova/whisper-base');
   assert.ok(base);
   assert.equal(base.files.length, 1);
+});
+
+test('model-store: cache key survives a remote -> disk -> bundled round trip', () => {
+  const remote = parseModelKey(
+    'https://huggingface.co/onnx-community/whisper-tiny/resolve/main/onnx/encoder_model_q8.onnx'
+  );
+  const folder = modelFolderParts(remote.repoId, remote.revision);
+  const segments = fileSegments(remote.filename);
+  const bundledPath = `chrome-extension://id/models/${remote.repoId}/${segments.join('/')}`;
+  const bundled = parseModelKey(bundledPath);
+
+  assert.equal(bundled.kind, 'local');
+  assert.equal(bundled.repoId, remote.repoId);
+  assert.equal(bundled.filename, remote.filename);
+  // Folder layout is org/repo@revision, so listing can rebuild the model id.
+  assert.equal(folder[0], 'onnx-community');
+  assert.equal(folder[1], 'whisper-tiny@main');
+});
+
+test('model-store: load source reports download vs saved vs bundled', () => {
+  beginModelLoad();
+  assert.equal(getLoadSource(), 'pending');
+  assert.equal(getLoadSource({ bundled: true }), 'bundled');
+
+  getLoadStats().cacheHits = 2;
+  assert.equal(getLoadSource(), 'saved');
+  assert.equal(getLoadSource({ bundled: true }), 'saved');
+
+  getLoadStats().misses = 1;
+  assert.equal(getLoadSource(), 'download');
+
+  endModelLoad();
+  assert.equal(getLoadSource(), 'pending');
+  assert.equal(getLoadSource({ bundled: true }), 'bundled');
 });

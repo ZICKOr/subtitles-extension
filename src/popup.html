@@ -203,16 +203,12 @@
             <span class="card-title">Saved AI Models</span>
           </div>
           <div id="savedModelsList" class="model-list"></div>
-          <div id="savedModelsEmpty" class="hint hidden">No models saved yet. They appear here after first use.</div>
-          <div id="savedModelsBusy" class="progress-wrap hidden">
-            <div class="progress-head">
-              <span id="savedModelsProgressLabel">Preparing model...</span>
-              <span id="savedModelsProgressPct">0%</span>
-            </div>
-            <div class="progress-track">
-              <div id="savedModelsProgressFill" class="progress-fill"></div>
-            </div>
+          <div id="savedModelsEmpty" class="hint hidden">
+            No model saved yet. Use the button below to download it now, or it will download on your first start.
           </div>
+          <button id="modelDownloadBtn" class="ghost-btn" type="button">
+            Download &amp; save current model
+          </button>
           <div id="storageUsage" class="hint hidden"></div>
         </section>
       </section>

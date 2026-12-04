@@ -59,7 +59,7 @@ The Free Local engine needs Whisper weights (~40 MB for *tiny*, ~75 MB for *base
 
 - **First run** — files stream in and are written to the extension's storage folder: `Downloading Whisper model (42%)… it is kept on this device for next time`.
 - **Every later run** — files are read straight from disk: `Loading saved Whisper model from this device (98%)…`. No network traffic, works offline.
-- **Manage them** — the *Free Local* panel lists every saved model with its size, lets you switch models, and lets you delete a saved copy to reclaim space.
+- **Manage them** — the *Free Local* panel lists every saved model with its size, lets you switch models, has a **Download & save** button so you can fetch the model before you start watching, and lets you delete a saved copy to reclaim space.
 - Storage is marked persistent (`unlimitedStorage` + `navigator.storage.persist()`), so Chrome will not silently evict the weights under disk pressure.
 
 ### Optional: ship a model inside the extension

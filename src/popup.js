@@ -120,7 +120,6 @@ function sourceBadgeLabel(source) {
 async function refreshSavedModels() {
   const listEl = $('savedModelsList');
   const emptyEl = $('savedModelsEmpty');
-  const busyEl = $('savedModelsBusy');
   const storageEl = $('storageUsage');
   const cardEl = $('savedModelsCard');
 
@@ -128,7 +127,6 @@ async function refreshSavedModels() {
   listEl.innerHTML = '';
   listEl.classList.add('hidden');
   emptyEl.classList.add('hidden');
-  busyEl.classList.add('hidden');
   storageEl.classList.add('hidden');
   storageEl.textContent = '';
 
@@ -250,6 +248,30 @@ async function deleteSavedModel(model, btn) {
     } else {
       showInlineError(resp?.error || 'Delete failed');
     }
+  } catch (err) {
+    showInlineError(err?.message || String(err));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = prev;
+  }
+}
+
+async function preloadCurrentModel() {
+  const btn = $('modelDownloadBtn');
+  const prev = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Preparing…';
+  showInlineError('');
+
+  try {
+    const resp = await chrome.runtime.sendMessage({
+      type: MSG.PRELOAD_MODEL,
+      modelId: currentSettings?.localModel || 'onnx-community/whisper-tiny',
+    });
+    if (!resp?.ok) {
+      showInlineError(resp?.error || 'Could not prepare the model.');
+    }
+    await refreshSavedModels();
   } catch (err) {
     showInlineError(err?.message || String(err));
   } finally {
@@ -853,6 +875,7 @@ function bindEvents() {
   $('localModel').addEventListener('change', (e) => {
     persistChange({ localModel: e.target.value });
   });
+  $('modelDownloadBtn').addEventListener('click', preloadCurrentModel);
   $('cloudProvider').addEventListener('change', (e) => {
     persistChange({ cloudProvider: e.target.value });
   });
@@ -901,6 +924,7 @@ function bindEvents() {
   chrome.runtime.onMessage.addListener((message) => {
     if (message?.type === MSG.STATUS_CHANGED && message.state) {
       renderState(message.state);
+      if (message.state.status === 'model-ready') refreshSavedModels();
     }
   });
 }

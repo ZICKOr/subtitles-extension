@@ -336,7 +336,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       return false;
     }
 
-    case MSG.PRELOAD_MODEL: {
+    case MSG.OFFSCREEN_PRELOAD: {
       preloadWhisper(message.modelId || 'onnx-community/whisper-tiny')
         .then((res) => sendResponse({ ok: true, device: res.device, source: res.source }))
         .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));

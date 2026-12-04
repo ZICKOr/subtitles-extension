@@ -480,57 +480,6 @@ export async function deleteSavedModel(model) {
 }
 
 /**
- * Copies saved model files into `<pickedFolder>/models/<repo-id>/...` so they can live
- * in the actual extension directory and load with zero downloads.
- *
- * @param {{repoId: string, revision?: string}} model
- * @param {FileSystemDirectoryHandle} baseDir handle returned by showDirectoryPicker()
- * @param {(pct: number, filename: string) => void} [onProgress]
- * @returns {Promise<{files: number, bytes: number}>}
- */
-export async function exportModelToExtensionFolder(model, baseDir, onProgress) {
-  if (!model?.repoId || !baseDir) throw new Error('No saved model or destination folder selected.');
-  const saved = await listSavedModels();
-  const match = saved.find((m) => m.repoId === model.repoId);
-  if (!match) throw new Error('This model has not been saved yet.');
-
-  let target = await baseDir.getDirectoryHandle(LOCAL_MODELS_PREFIX.replace(/\/$/, ''), {
-    create: true,
-  });
-  for (const segment of match.repoId.split('/').filter(Boolean)) {
-    target = await target.getDirectoryHandle(sanitizeSegment(segment), { create: true });
-  }
-
-  let bytes = 0;
-  const entries = match.files.filter((file) => file.filename && file.filename !== '_');
-  let done = 0;
-  for (const entry of entries) {
-    const segments = fileSegments(entry.filename);
-    const name = segments.pop();
-    let dir = target;
-    for (const segment of segments) {
-      dir = await dir.getDirectoryHandle(segment, { create: true });
-    }
-    const source = await lookupFile({
-      repoId: match.repoId,
-      revision: match.revision,
-      filename: entry.filename,
-    });
-    const buffer = await source.arrayBuffer();
-    const handle = await dir.getFileHandle(name, { create: true });
-    const writable = await handle.createWritable();
-    await writable.write(buffer);
-    await writable.close();
-    bytes += buffer.byteLength;
-    done += 1;
-    onProgress?.(Math.min(99, Math.round((done / entries.length) * 100)), entry.filename);
-  }
-
-  onProgress?.(100, '');
-  return { files: entries.length, bytes };
-}
-
-/**
  * True when the model ships inside the extension folder (`<extension>/models/<id>/config.json`),
  * meaning Transformers.js can load it without touching the network.
  * @param {string} repoId
