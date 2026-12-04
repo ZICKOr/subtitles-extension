@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LiveSub AI</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="header">
+        <div class="brand">
+          <div class="brand-badge">CC</div>
+          <div>
+            <h1>LiveSub AI</h1>
+            <p class="tagline">Subtitles for any film online</p>
+          </div>
+        </div>
+        <div id="statusPill" class="status-pill idle">
+          <span class="pill-dot"></span>
+          <span id="statusPillText">Ready</span>
+        </div>
+      </header>
+
+      <!-- 3-Mode Switcher -->
+      <div class="mode-tabs three-col" role="tablist">
+        <button id="tabWeb" class="mode-tab active" type="button" data-mode="web">
+          Web Subs
+          <span class="tab-sub">No AI • Instant</span>
+        </button>
+        <button id="tabLocal" class="mode-tab" type="button" data-mode="local">
+          Free Local
+          <span class="tab-sub">AI • No key</span>
+        </button>
+        <button id="tabCloud" class="mode-tab" type="button" data-mode="cloud">
+          Cloud AI
+          <span class="tab-sub">Gemini / Groq</span>
+        </button>
+      </div>
+
+      <!-- Language Selector (used by Web Subs filter + AI translation) -->
+      <section class="card">
+        <div class="field-row two-col">
+          <label class="field">
+            <span>Subtitle Language</span>
+            <select id="targetLanguage"></select>
+          </label>
+          <label id="sourceLangField" class="field">
+            <span>Film Language</span>
+            <select id="sourceLanguage"></select>
+          </label>
+        </div>
+
+        <label id="customLangWrap" class="field hidden">
+          <span>Custom Subtitle Language</span>
+          <input
+            id="customTargetLanguage"
+            type="text"
+            placeholder="e.g. Darija, Catalan, Icelandic, Amharic..."
+          />
+        </label>
+      </section>
+
+      <!-- Global Error Banner -->
+      <div id="errorBanner" class="error-banner hidden"></div>
+
+      <!-- ===================================== -->
+      <!-- PANEL 1: WEB SUBTITLES (NO AI)        -->
+      <!-- ===================================== -->
+      <section id="panelWeb" class="card">
+        <div class="search-bar">
+          <input
+            id="webQuery"
+            type="text"
+            placeholder="Movie or series name (auto-detected)..."
+          />
+          <button id="webSearchBtn" class="search-btn" type="button">Search</button>
+        </div>
+
+        <div class="web-meta-row">
+          <select id="webMediaType" aria-label="Media type">
+            <option value="auto">Auto</option>
+            <option value="movie">Movie</option>
+            <option value="series">Series</option>
+          </select>
+          <div id="webEpisodeInputs" class="ep-inputs">
+            <label class="ep-chip">
+              <span>S</span>
+              <input id="webSeason" type="number" min="1" max="99" value="1" />
+            </label>
+            <label class="ep-chip">
+              <span>E</span>
+              <input id="webEpisode" type="number" min="1" max="999" value="1" />
+            </label>
+          </div>
+          <button id="webDetectBtn" class="mini-btn" type="button" title="Re-detect title from current tab">
+            Detect
+          </button>
+        </div>
+
+        <!-- Matched IMDb Movie/Series Dropdown -->
+        <div id="webMatchWrap" class="field hidden">
+          <span>Matched Title</span>
+          <select id="webMatchSelect"></select>
+        </div>
+
+        <!-- Active Sync Controls -->
+        <div id="webActiveBar" class="sync-card hidden">
+          <div class="sync-head">
+            <span id="webActiveLabel" class="sync-title">Loaded subtitles</span>
+            <div class="sync-head-actions">
+              <button id="webRescanBtn" class="mini-btn" type="button" title="Re-attach to video player if started after loading">Re-sync Video</button>
+              <button id="webStopBtn" class="stop-mini-btn" type="button">Stop</button>
+            </div>
+          </div>
+          <div id="webDiagLine" class="sync-diag"></div>
+          <div class="sync-axis">
+            <span>← Later (too early)</span>
+            <span>Earlier (delayed) →</span>
+          </div>
+          <div class="sync-controls seven-col">
+            <button class="sync-btn" type="button" data-delta="-5">-5s</button>
+            <button class="sync-btn" type="button" data-delta="-2">-2s</button>
+            <button class="sync-btn" type="button" data-delta="-0.5">-0.5</button>
+            <button id="webOffsetReset" class="sync-val" type="button" title="Click to reset sync to 0.0s">0.0s</button>
+            <button class="sync-btn" type="button" data-delta="0.5">+0.5</button>
+            <button class="sync-btn" type="button" data-delta="2">+2s</button>
+            <button class="sync-btn" type="button" data-delta="5">+5s</button>
+          </div>
+          <label class="sync-speed-row">
+            <span>FPS Drift Fix</span>
+            <select id="webSpeedSelect">
+              <option value="1">Normal (1.0x)</option>
+              <option value="0.95904">Subtitles get earlier over time (25 → 23.976)</option>
+              <option value="1.04271">Subtitles get delayed over time (23.976 → 25)</option>
+            </select>
+          </label>
+          <div class="sync-tip">
+            Press <code>G</code> (later) / <code>H</code> (earlier) or hover subtitles in fullscreen.
+          </div>
+        </div>
+
+        <!-- Subtitle Tracks Results -->
+        <div id="webStatusMsg" class="hint">Searching OpenSubtitles automatically...</div>
+        <div id="webTracksList" class="tracks-list hidden"></div>
+
+        <!-- Local SRT/VTT File Upload -->
+        <div class="upload-row">
+          <input id="localSubFile" type="file" accept=".srt,.vtt,.txt" class="hidden" />
+          <button id="uploadSubBtn" class="ghost-btn" type="button">
+            Load local .srt / .vtt file...
+          </button>
+        </div>
+      </section>
+
+      <!-- ===================================== -->
+      <!-- PANEL 2 & 3: LIVE AI AUDIO CAPTURE    -->
+      <!-- ===================================== -->
+      <section id="panelAiHero" class="hero-card hidden">
+        <button id="toggleBtn" class="primary-btn" type="button">
+          <span id="toggleBtnIcon" class="btn-icon">▶</span>
+          <span id="toggleBtnLabel">Start Live AI Subtitles</span>
+        </button>
+
+        <div id="audioMeterWrap" class="meter-wrap hidden">
+          <span class="meter-label">Tab Audio</span>
+          <div class="meter-track">
+            <div id="audioMeterFill" class="meter-fill"></div>
+          </div>
+        </div>
+
+        <div id="progressWrap" class="progress-wrap hidden">
+          <div class="progress-head">
+            <span id="progressLabel">Downloading local AI model...</span>
+            <span id="progressPct">0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="progressFill" class="progress-fill"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Free Local AI Panel -->
+      <section id="panelLocal" class="card hidden">
+        <label class="field">
+          <span>In-Browser Whisper Model</span>
+          <select id="localModel">
+            <option value="onnx-community/whisper-tiny">
+              Whisper Tiny (~40 MB • Fastest)
+            </option>
+            <option value="onnx-community/whisper-base">
+              Whisper Base (~75 MB • Higher Accuracy)
+            </option>
+          </select>
+        </label>
+        <p class="hint">
+          Downloads once and runs locally on your GPU/CPU via WebGPU/WASM. Translates directly to English offline or to any language for free.
+        </p>
+
+        <!-- Saved AI Models Manager -->
+        <section id="savedModelsCard" class="card hidden">
+          <div class="card-head">
+            <span class="card-title">Saved AI Models</span>
+          </div>
+          <div id="savedModelsList" class="model-list"></div>
+          <div id="savedModelsEmpty" class="hint hidden">No models saved yet. They appear here after first use.</div>
+          <div id="savedModelsBusy" class="progress-wrap hidden">
+            <div class="progress-head">
+              <span id="savedModelsProgressLabel">Preparing model...</span>
+              <span id="savedModelsProgressPct">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="savedModelsProgressFill" class="progress-fill"></div>
+            </div>
+          </div>
+          <div id="storageUsage" class="hint hidden"></div>
+        </section>
+      </section>
+
+      <!-- Cloud AI Panel -->
+      <section id="panelCloud" class="card hidden">
+        <label class="field">
+          <span>Cloud Provider</span>
+          <select id="cloudProvider">
+            <option value="gemini">Google Gemini (Recommended • 1-step Audio→Subtitles)</option>
+            <option value="groq">Groq (Ultra-fast Whisper + Llama)</option>
+            <option value="openai">OpenAI / Custom Compatible Server</option>
+          </select>
+        </label>
+
+        <!-- Gemini Config -->
+        <div id="cfgGemini" class="provider-cfg">
+          <label class="field">
+            <span>Gemini API Key</span>
+            <div class="secret-row">
+              <input
+                id="geminiApiKey"
+                type="password"
+                placeholder="AIza..."
+                autocomplete="off"
+              />
+              <button class="eye-btn" type="button" data-target="geminiApiKey" title="Show/Hide">👁</button>
+            </div>
+          </label>
+          <label class="field">
+            <span>Gemini Model (auto-falls back on high demand)</span>
+            <input
+              id="geminiModel"
+              type="text"
+              list="geminiModelSuggestions"
+              placeholder="gemini-3.8-flash"
+            />
+            <datalist id="geminiModelSuggestions">
+              <option value="gemini-3.8-flash"></option>
+              <option value="gemini-3.8-flash-lite"></option>
+              <option value="gemini-2.5-flash-lite"></option>
+              <option value="gemini-2.0-flash"></option>
+            </datalist>
+          </label>
+        </div>
+
+        <!-- Groq Config -->
+        <div id="cfgGroq" class="provider-cfg hidden">
+          <label class="field">
+            <span>Groq API Key</span>
+            <div class="secret-row">
+              <input
+                id="groqApiKey"
+                type="password"
+                placeholder="gsk_..."
+                autocomplete="off"
+              />
+              <button class="eye-btn" type="button" data-target="groqApiKey" title="Show/Hide">👁</button>
+            </div>
+          </label>
+          <div class="field-row two-col">
+            <label class="field">
+              <span>Whisper Model</span>
+              <input id="groqWhisperModel" type="text" placeholder="whisper-large-v3-turbo" />
+            </label>
+            <label class="field">
+              <span>Translate LLM</span>
+              <input id="groqLlmModel" type="text" placeholder="llama-3.1-8b-instant" />
+            </label>
+          </div>
+        </div>
+
+        <!-- OpenAI / Custom Config -->
+        <div id="cfgOpenAI" class="provider-cfg hidden">
+          <label class="field">
+            <span>API Key (optional for local server)</span>
+            <div class="secret-row">
+              <input
+                id="openaiApiKey"
+                type="password"
+                placeholder="sk-..."
+                autocomplete="off"
+              />
+              <button class="eye-btn" type="button" data-target="openaiApiKey" title="Show/Hide">👁</button>
+            </div>
+          </label>
+          <label class="field">
+            <span>Base URL</span>
+            <input id="openaiBaseUrl" type="text" placeholder="https://api.openai.com/v1" />
+          </label>
+          <div class="field-row two-col">
+            <label class="field">
+              <span>STT Model</span>
+              <input id="openaiSttModel" type="text" placeholder="whisper-1" />
+            </label>
+            <label class="field">
+              <span>Translate Model</span>
+              <input id="openaiChatModel" type="text" placeholder="gpt-4o-mini" />
+            </label>
+          </div>
+        </div>
+
+        <p class="hint">
+          API keys stay strictly in your browser's local storage and are only sent to your selected provider.
+        </p>
+      </section>
+
+      <!-- Subtitle Overlay Style -->
+      <section class="card">
+        <div id="dualRow" class="toggle-row">
+          <div>
+            <div class="toggle-title">Dual Subtitles</div>
+            <div class="toggle-sub">Show original speech + translated text</div>
+          </div>
+          <label class="switch">
+            <input id="dualSubtitles" type="checkbox" />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-head">
+            <span>Subtitle Size</span>
+            <span id="fontSizeVal">24px</span>
+          </div>
+          <input id="fontSize" type="range" min="16" max="42" step="1" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-head">
+            <span>Background Opacity</span>
+            <span id="bgOpacityVal">75%</span>
+          </div>
+          <input id="bgOpacity" type="range" min="0" max="95" step="5" />
+        </div>
+      </section>
+
+      <footer class="footer">
+        Fullscreen ready • Drag subtitles on screen to reposition
+      </footer>
+    </div>
+
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
